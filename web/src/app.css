@@ -1,61 +1,67 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
 
+/* ==========================================================================
+   THREADLINE — Tactical Command Theme
+   Dark: deep charcoal with olive/amber accents (ops center)
+   Light: warm sand/khaki with olive tones (field manual)
+   ========================================================================== */
+
 :root, [data-theme="dark"] {
-	--bg-primary: #060a10;
-	--bg-secondary: #0b1018;
-	--bg-card: #0f1620;
-	--bg-hover: #151d2a;
-	--bg-inset: #0a0f16;
-	--accent: #3b82f6;
-	--accent-dim: #2563eb;
-	--accent-muted: #3b82f60a;
-	--accent-glow: #3b82f618;
-	--border: #1a2232;
-	--border-subtle: #141c28;
-	--text-primary: #c8d1dc;
-	--text-secondary: #6b7a8d;
-	--text-muted: #3d4a5c;
-	--text-label: #4d5d72;
-	--danger: #dc4a3f;
-	--success: #3daa5c;
-	--warning: #d4920a;
-	--radius: 3px;
-	--radius-sm: 2px;
+	--bg-primary: #0c0e10;
+	--bg-secondary: #13161a;
+	--bg-card: #181c21;
+	--bg-hover: #1f2429;
+	--bg-inset: #101316;
+	--accent: #8fa63e;
+	--accent-dim: #6b8a2a;
+	--accent-muted: #8fa63e0c;
+	--accent-glow: #8fa63e1a;
+	--border: #262b31;
+	--border-subtle: #1e2228;
+	--text-primary: #d4d8dc;
+	--text-secondary: #8a9199;
+	--text-muted: #505860;
+	--text-label: #606870;
+	--danger: #c44040;
+	--success: #4a9b5a;
+	--warning: #c89030;
+	--radius: 2px;
+	--radius-sm: 1px;
 	--font-mono: 'JetBrains Mono', 'Consolas', 'SF Mono', monospace;
 	--font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-	--graph-bg: radial-gradient(ellipse at center, #0c1220 0%, #060a10 70%, #030508 100%);
-	--graph-grid: rgba(45, 127, 249, 0.03);
-	--graph-node-dim: #1b253580;
-	--graph-edge-dim: #0a0e1400;
-	--graph-tooltip-bg: #0a0f18ee;
-	--graph-tooltip-border: #1b2535;
+	--graph-bg: radial-gradient(ellipse at center, #141820 0%, #0c0e10 70%, #080a0c 100%);
+	--graph-grid: rgba(143, 166, 62, 0.04);
+	--graph-node-dim: #1e242a70;
+	--graph-edge-dim: #0c0e1000;
+	--graph-tooltip-bg: #101418ee;
+	--graph-tooltip-border: #262b31;
 }
 
 [data-theme="light"] {
-	--bg-primary: #f0f2f5;
-	--bg-secondary: #e4e7ec;
-	--bg-card: #ffffff;
-	--bg-hover: #f5f6f8;
-	--bg-inset: #ebeef2;
-	--accent: #2563eb;
-	--accent-dim: #1d4ed8;
-	--accent-muted: #2563eb08;
-	--accent-glow: #2563eb18;
-	--border: #d1d5db;
-	--border-subtle: #e5e7eb;
-	--text-primary: #1f2937;
-	--text-secondary: #6b7280;
-	--text-muted: #9ca3af;
-	--text-label: #6b7280;
-	--danger: #dc2626;
-	--success: #16a34a;
-	--warning: #d97706;
-	--graph-bg: radial-gradient(ellipse at center, #f0f4f8 0%, #e8ecf0 70%, #e0e4e8 100%);
-	--graph-grid: rgba(37, 99, 235, 0.06);
-	--graph-node-dim: #d1d5db80;
-	--graph-edge-dim: #f0f2f500;
-	--graph-tooltip-bg: #ffffffee;
-	--graph-tooltip-border: #d1d5db;
+	--bg-primary: #edebe6;
+	--bg-secondary: #e0ddd6;
+	--bg-card: #f5f3ee;
+	--bg-hover: #eae7e0;
+	--bg-inset: #e5e2dc;
+	--accent: #5c6e2e;
+	--accent-dim: #4a5a22;
+	--accent-muted: #5c6e2e0a;
+	--accent-glow: #5c6e2e18;
+	--border: #c4c0b6;
+	--border-subtle: #d5d1c8;
+	--text-primary: #2a2824;
+	--text-secondary: #5a5650;
+	--text-muted: #706c64;
+	--text-label: #6a665e;
+	--danger: #a83232;
+	--success: #3a7a44;
+	--warning: #9a7020;
+	--graph-bg: radial-gradient(ellipse at center, #f0ede6 0%, #e6e3dc 70%, #dddad2 100%);
+	--graph-grid: rgba(92, 110, 46, 0.06);
+	--graph-node-dim: #c4c0b660;
+	--graph-edge-dim: #edebe600;
+	--graph-tooltip-bg: #f5f3eeee;
+	--graph-tooltip-border: #c4c0b6;
 }
 
 *, *::before, *::after {
@@ -80,10 +86,10 @@ html, body {
 	height: 4px;
 }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 1px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--text-muted); }
 
-::selection { background: var(--accent-glow); color: #fff; }
+::selection { background: var(--accent-glow); color: var(--text-primary); }
 
 button { font-family: inherit; }
 

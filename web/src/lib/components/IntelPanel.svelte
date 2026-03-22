@@ -34,7 +34,7 @@
 <div class="panel">
 	<button class="panel-header" onclick={() => collapsed = !collapsed}>
 		<span class="toggle-icon">{collapsed ? '▸' : '▾'}</span>
-		<span class="panel-title">Intelligence</span>
+		<span class="panel-title">Key Findings</span>
 		{#if intel.threats.level !== 'none'}
 			<span class="threat-badge" style="background: {THREAT_COLORS[intel.threats.level]}">
 				{intel.threats.level} threat
@@ -72,15 +72,15 @@
 					</div>
 				{/each}
 				{#if intel.keywords.length === 0}
-					<div class="empty">Not enough data for keyword extraction</div>
+					<div class="empty">Not enough data for keyword detection</div>
 				{/if}
 			</div>
 
 		{:else if activeTab === 'topics'}
 			{#if !intel.topics.available}
-				<div class="empty">Install scikit-learn for topic clustering</div>
+				<div class="empty">Topic grouping requires additional setup</div>
 			{:else if intel.topics.topics.length === 0}
-				<div class="empty">Not enough data for topic clustering</div>
+				<div class="empty">Not enough data to identify topics</div>
 			{:else}
 				<div class="topic-list">
 					{#each intel.topics.topics as topic}

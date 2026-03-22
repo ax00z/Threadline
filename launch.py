@@ -12,7 +12,6 @@ import sys
 import time
 import webbrowser
 import socket
-import signal
 import threading
 
 # When frozen by PyInstaller, _MEIPASS points to the temp extract dir
@@ -53,7 +52,6 @@ def _build_frontend(force: bool = False):
         print("[threadline] Frontend build exists. Use --rebuild to force.")
         return True
 
-    # Check node_modules exist
     if not os.path.isdir(os.path.join(WEB_DIR, "node_modules")):
         print("[threadline] Installing frontend dependencies...")
         r = subprocess.run([_npm(), "install"], cwd=WEB_DIR, capture_output=True, text=True)
@@ -74,7 +72,6 @@ def _run_production(port: int, rebuild: bool):
     if not _build_frontend(force=rebuild):
         sys.exit(1)
 
-    # Verify build output exists
     if not os.path.isfile(os.path.join(BUILD_DIR, "index.html")):
         print("[threadline] ERROR: web/build/index.html not found after build.")
         print("[threadline] Try: python launch.py --rebuild")
@@ -94,7 +91,6 @@ def _run_production(port: int, rebuild: bool):
     threading.Thread(target=_open, daemon=True).start()
 
     if getattr(sys, 'frozen', False):
-        # When frozen, run uvicorn in-process (can't subprocess the exe)
         import uvicorn
         try:
             uvicorn.run(
@@ -137,7 +133,7 @@ def _run_dev():
                 p.kill()
 
     try:
-        print(f"[threadline] DEV MODE — API:{api_port}  UI:{ui_port}")
+        print(f"[threadline] DEV MODE -- API:{api_port}  UI:{ui_port}")
 
         api = subprocess.Popen(
             [

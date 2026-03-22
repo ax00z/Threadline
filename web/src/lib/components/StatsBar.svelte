@@ -43,11 +43,11 @@
 	</div>
 	<div class="stat">
 		{#if chain.valid}
-			<span class="value chain-ok">INTACT</span>
-			<span class="label">chain ({chain.checked})</span>
+			<span class="value chain-ok">VERIFIED</span>
+			<span class="label">data integrity ({chain.checked})</span>
 		{:else}
-			<span class="value chain-fail">BROKEN @ #{chain.broken_at}</span>
-			<span class="label">chain integrity</span>
+			<span class="value chain-fail">TAMPERED @ #{chain.broken_at}</span>
+			<span class="label">data integrity</span>
 		{/if}
 	</div>
 </div>

@@ -97,7 +97,14 @@
 			{/if}
 
 			{#if result}
-				<div class="result-meta">{result.row_count} {result.row_count === 1 ? 'result' : 'results'}</div>
+				{@const ROW_CAP = 200}
+				{@const displayRows = result.rows.slice(0, ROW_CAP)}
+				<div class="result-meta">
+					{result.row_count} {result.row_count === 1 ? 'result' : 'results'}
+					{#if result.row_count > ROW_CAP}
+						<span class="result-cap"> (showing first {ROW_CAP})</span>
+					{/if}
+				</div>
 				<div class="result-table-wrap">
 					<table class="result-table">
 						<thead>
@@ -108,7 +115,7 @@
 							</tr>
 						</thead>
 						<tbody>
-							{#each result.rows as row}
+							{#each displayRows as row}
 								<tr>
 									{#each row as cell}
 										<td>{cell ?? 'NULL'}</td>
@@ -267,6 +274,11 @@
 		font-size: 0.72rem;
 		color: var(--text-muted);
 		font-family: var(--font-mono);
+	}
+
+	.result-cap {
+		color: var(--warning);
+		font-weight: 500;
 	}
 
 	.result-table-wrap {

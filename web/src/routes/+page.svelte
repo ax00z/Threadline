@@ -1,10 +1,12 @@
 <script lang="ts">
 	import { uploadFile } from '$lib/api';
+	import type { WatchlistHit } from '$lib/types';
 	import { buildSenderColorMap } from '$lib/colors';
 	import type { UploadResponse } from '$lib/types';
 	import { filterState, clearAll } from '$lib/selection.svelte';
 	import { theme } from '$lib/theme.svelte';
 	import { onMount } from 'svelte';
+	import { saveSession, restoreSession, clearSession } from '$lib/persistence';
 
 	import DropZone from '$lib/components/DropZone.svelte';
 	import ParseProgress from '$lib/components/ParseProgress.svelte';
@@ -23,8 +25,8 @@
 	import ResponseTimePanel from '$lib/components/ResponseTimePanel.svelte';
 	import QueryConsole from '$lib/components/QueryConsole.svelte';
 	import IntelPanel from '$lib/components/IntelPanel.svelte';
-	import SemanticSearch from '$lib/components/SemanticSearch.svelte';
-	import AiPanel from '$lib/components/AiPanel.svelte';
+	import WatchlistPanel from '$lib/components/WatchlistPanel.svelte';
+	import CollapsibleSection from '$lib/components/CollapsibleSection.svelte';
 
 	type View = 'idle' | 'uploading' | 'parsed' | 'error';
 
@@ -32,6 +34,7 @@
 	let data = $state<UploadResponse | null>(null);
 	let error = $state('');
 	let fileName = $state('');
+	let watchlistHits = $state<WatchlistHit[]>([]);
 
 	let senderColors = $derived(
 		data ? buildSenderColorMap(Object.keys(data.stats.senders)) : new Map()
@@ -44,24 +47,27 @@
 		const tr = filterState.timeRange;
 		const parts: string[] = [];
 		if (sel.kind === 'person') parts.push(sel.sender);
-		else if (sel.kind === 'edge') parts.push(`${sel.source} ↔ ${sel.target}`);
+		else if (sel.kind === 'edge') parts.push(`${sel.source} - ${sel.target}`);
 		else if (sel.kind === 'entity') parts.push(`${sel.label}: ${sel.text}`);
-		else if (sel.kind === 'anomaly') parts.push(`Anomaly (${sel.indices.length} msgs)`);
+		else if (sel.kind === 'anomaly') parts.push(`Flagged activity (${sel.indices.length} msgs)`);
 		if (tr) {
 			const fmt = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-			parts.push(`${fmt(tr.start)} – ${fmt(tr.end)}`);
+			parts.push(`${fmt(tr.start)} - ${fmt(tr.end)}`);
 		}
-		return parts.join('  ·  ');
+		return parts.join('  //  ');
 	});
 
 	async function handleFile(file: File) {
 		fileName = file.name;
 		view = 'uploading';
 		error = '';
+		watchlistHits = [];
 		clearAll();
 		try {
 			data = await uploadFile(file);
+			watchlistHits = data.watchlist_hits || [];
 			view = 'parsed';
+			saveSession(data, fileName);
 		} catch (e: unknown) {
 			error = e instanceof Error ? e.message : 'Unknown error';
 			view = 'error';
@@ -73,11 +79,22 @@
 		data = null;
 		error = '';
 		fileName = '';
+		watchlistHits = [];
 		clearAll();
+		clearSession();
 	}
 
 	onMount(() => {
 		theme.init();
+		// Non-blocking: restore session in background so first paint isn't delayed
+		restoreSession().then((saved) => {
+			if (saved && view === 'idle') {
+				data = saved.data;
+				fileName = saved.fileName;
+				watchlistHits = saved.data.watchlist_hits || [];
+				view = 'parsed';
+			}
+		});
 	});
 
 	function handleKeydown(e: KeyboardEvent) {
@@ -94,7 +111,7 @@
 		<span class="logo">THREADLINE</span>
 		{#if view === 'parsed'}
 			<span class="file-label">{fileName}</span>
-			<button class="btn-new" onclick={reset}>Upload new file</button>
+			<button class="btn-new" onclick={reset}>New file</button>
 		{/if}
 		<button class="btn-theme" onclick={() => theme.toggle()} title="Toggle light/dark mode">
 			{#if theme.value === 'dark'}
@@ -140,79 +157,84 @@
 				{#if hasFilter}
 					<div class="selection-bar">
 						<span class="selection-text">{filterSummary}</span>
-						<button class="selection-clear" onclick={clearAll}>Clear ✕</button>
+						<button class="selection-clear" onclick={clearAll}>CLEAR</button>
 					</div>
 				{/if}
 
-				<section class="section-network">
-					<div class="panel-graph">
-						<NetworkGraph graph={data.graph} />
-					</div>
-					<div class="panel-groups">
-						<CommunityPanel communities={data.graph.communities} nodes={data.graph.nodes} />
-					</div>
-				</section>
+				<CollapsibleSection title="Contact Network" badge="{data.graph.nodes.length} people">
+					<section class="section-network">
+						<div class="panel-graph">
+							<NetworkGraph graph={data.graph} />
+						</div>
+						<div class="panel-groups">
+							<CommunityPanel communities={data.graph.communities} nodes={data.graph.nodes} />
+						</div>
+					</section>
+				</CollapsibleSection>
 
-				<section class="section-timeline">
-					<Timeline messages={data.messages} />
-				</section>
+				<CollapsibleSection title="Activity Timeline">
+					<section class="section-timeline">
+						<Timeline messages={data.messages} />
+					</section>
+				</CollapsibleSection>
 
-				<section class="section-main">
-					<div class="panel-people">
-						<SenderStats senders={data.stats.senders} />
-					</div>
-					<div class="panel-messages">
-						<MessageTable messages={data.messages} {senderColors} />
-					</div>
-				</section>
+				<CollapsibleSection title="Messages & People" badge="{data.stats.total_messages} msgs">
+					<section class="section-main">
+						<div class="panel-people">
+							<SenderStats senders={data.stats.senders} />
+						</div>
+						<div class="panel-messages">
+							<MessageTable messages={data.messages} {senderColors} />
+						</div>
+					</section>
+				</CollapsibleSection>
 
-				<section class="section-duo">
-					<div class="panel-entities">
-						<EntityPanel ner={data.ner} />
-					</div>
-					<div class="panel-anomalies">
-						<AnomalyPanel anomalies={data.anomalies} />
-					</div>
-				</section>
+				<CollapsibleSection title="Keyword Watchlist">
+					<WatchlistPanel hits={watchlistHits} onupdate={(kws) => { /* watchlist synced */ }} />
+				</CollapsibleSection>
 
-				<section class="section-relationships">
-					<RelationshipTimeline pairwise={data.pairwise} />
-				</section>
+				<CollapsibleSection title="Extracted Details" badge="{data.ner.total_found} found">
+					<section class="section-duo">
+						<div class="panel-entities">
+							<EntityPanel ner={data.ner} />
+						</div>
+						<div class="panel-anomalies">
+							<AnomalyPanel anomalies={data.anomalies} />
+						</div>
+					</section>
+				</CollapsibleSection>
 
-				<section class="section-intel">
-					<IntelPanel intel={data.intel} />
-				</section>
+				<CollapsibleSection title="Communication Pairs" badge="{data.pairwise.length} pairs">
+					<section class="section-relationships">
+						<RelationshipTimeline pairwise={data.pairwise} />
+					</section>
+				</CollapsibleSection>
 
-				<section class="section-ai">
-					<div class="panel-semantic">
-						{#if data.semantic_available}
-							<SemanticSearch {senderColors} />
-						{/if}
-					</div>
-					<div class="panel-ai-llm">
-						<AiPanel
-							llmAvailable={data.llm_available ?? false}
-							semanticAvailable={data.semantic_available ?? false}
-							senders={Object.keys(data.stats.senders)}
-						/>
-					</div>
-				</section>
+				<CollapsibleSection title="Key Findings" defaultOpen={false}>
+					<section class="section-intel">
+						<IntelPanel intel={data.intel} />
+					</section>
+				</CollapsibleSection>
 
-				<section class="section-insights">
-					<div class="panel-sentiment">
-						<SentimentPanel sentiment={data.sentiment} />
-					</div>
-					<div class="panel-heatmap">
-						<HeatmapPanel heatmap={data.heatmap} />
-					</div>
-					<div class="panel-response">
-						<ResponseTimePanel responseTimes={data.response_times} />
-					</div>
-				</section>
+				<CollapsibleSection title="Tone & Patterns" defaultOpen={false}>
+					<section class="section-insights">
+						<div class="panel-sentiment">
+							<SentimentPanel sentiment={data.sentiment} />
+						</div>
+						<div class="panel-heatmap">
+							<HeatmapPanel heatmap={data.heatmap} />
+						</div>
+						<div class="panel-response">
+							<ResponseTimePanel responseTimes={data.response_times} />
+						</div>
+					</section>
+				</CollapsibleSection>
 
-				<section class="section-advanced">
-					<QueryConsole />
-				</section>
+				<CollapsibleSection title="Data Query" defaultOpen={false}>
+					<section class="section-advanced">
+						<QueryConsole />
+					</section>
+				</CollapsibleSection>
 			</div>
 		{/if}
 	</main>
@@ -241,7 +263,7 @@
 		font-weight: 700;
 		font-size: 0.78rem;
 		letter-spacing: 0.18em;
-		color: var(--text-label);
+		color: var(--accent);
 		font-family: var(--font-mono);
 	}
 
@@ -347,10 +369,11 @@
 		padding: 0.1rem 0.3rem;
 		flex-shrink: 0;
 		text-transform: uppercase;
+		letter-spacing: 0.06em;
 	}
 
 	.selection-clear:hover {
-		color: var(--text-primary);
+		color: var(--danger);
 	}
 
 	.section-stats {
@@ -401,18 +424,6 @@
 		min-width: 0;
 	}
 
-	.section-ai {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.75rem;
-	}
-
-	.panel-semantic,
-	.panel-ai-llm {
-		flex: 1 1 400px;
-		min-width: 0;
-	}
-
 	.section-insights {
 		display: flex;
 		flex-wrap: wrap;
@@ -429,40 +440,11 @@
 	.section-timeline,
 	.section-relationships,
 	.section-intel,
-	.section-ai,
 	.section-advanced {
 		flex-shrink: 0;
 	}
 
-	/* Lazy-render off-screen sections for performance */
-	.section-network,
-	.section-timeline,
-	.section-main,
-	.section-duo,
-	.section-relationships,
-	.section-intel,
-	.section-ai,
-	.section-insights,
-	.section-advanced {
-		content-visibility: auto;
-		contain-intrinsic-size: auto 420px;
-		contain: layout paint style;
-	}
-
-	/* Slightly larger placeholder for graph + timeline blocks */
-	.section-network,
-	.section-timeline {
-		contain-intrinsic-size: auto 560px;
-	}
-
-	/* Keep top stats fully active to avoid first-paint jumps */
-	.section-duo,
-	.section-relationships,
-	.section-intel,
-	.section-insights,
-	.section-advanced {
-		contain-intrinsic-size: auto 400px;
-	}
+	/* Sections are wrapped in CollapsibleSection which handles visibility */
 
 	.section-stats :global(.toolbar) {
 		margin-top: 0.4rem;
@@ -478,8 +460,6 @@
 		.panel-groups,
 		.panel-entities,
 		.panel-anomalies,
-		.panel-semantic,
-		.panel-ai-llm,
 		.panel-sentiment,
 		.panel-heatmap,
 		.panel-response {

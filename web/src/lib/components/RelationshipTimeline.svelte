@@ -113,7 +113,7 @@
 			{/if}
 		</div>
 	{:else}
-		<div class="empty">No pairwise communication detected</div>
+		<div class="empty">No communication pairs detected</div>
 	{/if}
 </div>
 

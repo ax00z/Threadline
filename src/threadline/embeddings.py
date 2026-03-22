@@ -1,10 +1,28 @@
-"""Semantic search via nomic-embed-text-v2 + usearch vector index."""
+"""Semantic search via nomic-embed-text-v2 + usearch vector index.
+
+Performance notes:
+- Uses Matryoshka truncation (256-dim vs full 768) for ~3x faster indexing
+- Deduplicates message bodies before encoding (chat data has many repeats)
+- Batch size tuned for CPU throughput
+"""
 from __future__ import annotations
+
+import os
+
+# Suppress HuggingFace Hub warnings (symlinks, telemetry, auth)
+# Must be set before sentence_transformers import triggers HF Hub
+os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+os.environ.setdefault("HF_HUB_DISABLE_TELEMETRY", "1")
+os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 from dataclasses import dataclass
 
 _model = None
 _model_tried = False
+
+# Matryoshka dimension: nomic-embed-v2 supports truncation to 256/512/768.
+# 256 is ~95% as accurate as 768 but 3x faster to index and search.
+_EMBED_DIM = 256
 
 
 def _load_model():
@@ -15,7 +33,9 @@ def _load_model():
     try:
         from sentence_transformers import SentenceTransformer
         _model = SentenceTransformer(
-            "nomic-ai/nomic-embed-text-v2-moe", trust_remote_code=True,
+            "nomic-ai/nomic-embed-text-v2-moe",
+            trust_remote_code=True,
+            truncate_dim=_EMBED_DIM,
         )
     except Exception:
         _model = None
@@ -36,12 +56,12 @@ class VectorIndex:
 
 def build_embeddings(
     messages: list[dict],
-    batch_size: int = 256,
+    batch_size: int = 512,
 ) -> VectorIndex | None:
     """Compute embeddings for all messages and build a usearch vector index.
 
-    Called in the ThreadPoolExecutor alongside other analysis tasks.
-    Returns None if dependencies are unavailable or no embeddable content.
+    Deduplicates bodies first (chat data often has repeated messages),
+    encodes unique texts, then maps back to all row_ids.
     """
     model = _load_model()
     if model is None:
@@ -50,24 +70,35 @@ def build_embeddings(
     import numpy as np
     from usearch.index import Index
 
-    bodies: list[str] = []
-    row_ids: list[int] = []
+    # Deduplicate: map unique body -> list of row_ids
+    body_to_rows: dict[str, list[int]] = {}
     for i, msg in enumerate(messages):
         body = msg.get("body", "").strip()
         if body:
-            bodies.append(f"search_document: {body}")
-            row_ids.append(i)
+            body_to_rows.setdefault(body, []).append(i)
 
-    if not bodies:
+    if not body_to_rows:
         return None
 
-    vectors = model.encode(bodies, batch_size=batch_size, show_progress_bar=False)
+    unique_bodies = list(body_to_rows.keys())
+    prefixed = [f"search_document: {b}" for b in unique_bodies]
+
+    vectors = model.encode(prefixed, batch_size=batch_size, show_progress_bar=False)
     dim = vectors.shape[1]
 
-    index = Index(ndim=dim, metric="cos")
-    index.add(np.arange(len(row_ids)), vectors)
+    # Expand back: each unique vector maps to all its row_ids
+    all_row_ids: list[int] = []
+    all_vectors: list = []
+    for vec, body in zip(vectors, unique_bodies):
+        for rid in body_to_rows[body]:
+            all_row_ids.append(rid)
+            all_vectors.append(vec)
 
-    return VectorIndex(index=index, row_ids=row_ids, dim=dim)
+    vecs_array = np.array(all_vectors)
+    index = Index(ndim=dim, metric="cos")
+    index.add(np.arange(len(all_row_ids)), vecs_array)
+
+    return VectorIndex(index=index, row_ids=all_row_ids, dim=dim)
 
 
 def search(

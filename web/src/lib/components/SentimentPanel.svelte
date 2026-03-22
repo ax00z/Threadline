@@ -35,9 +35,9 @@
 <div class="panel">
 	<button class="panel-header" onclick={() => collapsed = !collapsed}>
 		<span class="toggle-icon">{collapsed ? '▸' : '▾'}</span>
-		<span class="panel-title">Sentiment Analysis</span>
+		<span class="panel-title">Message Tone</span>
 		{#if !sentiment.available}
-			<span class="badge warn">install vaderSentiment</span>
+			<span class="badge warn">requires setup</span>
 		{/if}
 	</button>
 
@@ -49,17 +49,17 @@
 			<div class="overall-label">{sentimentLabel(sentiment.overall.compound)} overall tone</div>
 			<div class="overall-bars">
 				<div class="bar-row">
-					<span class="bar-label">Positive (pos)</span>
+					<span class="bar-label">Positive</span>
 					<div class="bar-track"><div class="bar-fill pos" style="width: {sentiment.overall.positive * 100}%"></div></div>
 					<span class="bar-val">{(sentiment.overall.positive * 100).toFixed(1)}%</span>
 				</div>
 				<div class="bar-row">
-					<span class="bar-label">Negative (neg)</span>
+					<span class="bar-label">Negative</span>
 					<div class="bar-track"><div class="bar-fill neg" style="width: {sentiment.overall.negative * 100}%"></div></div>
 					<span class="bar-val">{(sentiment.overall.negative * 100).toFixed(1)}%</span>
 				</div>
 				<div class="bar-row">
-					<span class="bar-label">Neutral (neu)</span>
+					<span class="bar-label">Neutral</span>
 					<div class="bar-track"><div class="bar-fill neu" style="width: {sentiment.overall.neutral * 100}%"></div></div>
 					<span class="bar-val">{(sentiment.overall.neutral * 100).toFixed(1)}%</span>
 				</div>
@@ -112,7 +112,7 @@
 			</div>
 		{/if}
 	{:else if !collapsed}
-		<div class="empty">Install vaderSentiment for sentiment analysis</div>
+		<div class="empty">Tone analysis not available — requires additional setup</div>
 	{/if}
 </div>
 

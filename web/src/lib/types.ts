@@ -71,7 +71,6 @@ export interface NerResult {
 	label_counts: Record<string, number>;
 	sender_entities: Record<string, Record<string, string[]>>;
 	total_found: number;
-	gliner_active?: boolean;
 }
 
 export interface Anomaly {
@@ -162,12 +161,12 @@ export interface IntelResult {
 	};
 }
 
-export interface SemanticResult {
-	row_id: number;
-	timestamp: string;
+export interface WatchlistHit {
+	index: number;
 	sender: string;
+	timestamp: string;
 	body: string;
-	score: number;
+	matched_keywords: string[];
 }
 
 export interface UploadResponse {
@@ -182,8 +181,7 @@ export interface UploadResponse {
 	heatmap: HeatmapData;
 	response_times: ResponseTimeData;
 	intel: IntelResult;
-	semantic_available?: boolean;
-	llm_available?: boolean;
+	watchlist_hits: WatchlistHit[];
 }
 
 export type SelectionMode =

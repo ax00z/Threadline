@@ -5,10 +5,10 @@
 	let { anomalies }: { anomalies: Anomaly[] } = $props();
 
 	const KIND_META: Record<string, { label: string; color: string }> = {
-		burst: { label: 'Burst', color: '#e5534b' },
-		off_hours: { label: 'Off-Hours', color: '#c69026' },
+		burst: { label: 'Sudden Spike', color: '#e5534b' },
+		off_hours: { label: 'Odd Hours', color: '#c69026' },
 		new_contact: { label: 'New Contact', color: '#2d7ff9' },
-		keyword_cluster: { label: 'Keywords', color: '#b083f0' },
+		keyword_cluster: { label: 'Keyword Match', color: '#b083f0' },
 	};
 
 	const SEV_COLORS: Record<string, string> = {
@@ -67,7 +67,7 @@
 <div class="panel">
 	<button class="panel-header" onclick={() => collapsed = !collapsed}>
 		<span class="toggle-icon">{collapsed ? '▸' : '▾'}</span>
-		<span class="panel-title">Anomalies</span>
+		<span class="panel-title">Flagged Activity</span>
 		<span class="badge">{anomalies.length}</span>
 	</button>
 
@@ -111,7 +111,7 @@
 			{/each}
 		</div>
 	{:else}
-		<div class="empty">No anomalies detected</div>
+		<div class="empty">No unusual activity detected</div>
 	{/if}
 </div>
 

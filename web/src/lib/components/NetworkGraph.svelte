@@ -338,32 +338,58 @@
 		});
 	});
 
+	// Build set of "primary" nodes (the actual selection targets)
+	function primaryNodes(): Set<string> | null {
+		const sel = filterState.selection;
+		if (sel.kind === 'none') return null;
+		const set = new Set<string>();
+		if (sel.kind === 'person') set.add(sel.sender);
+		else if (sel.kind === 'edge') { set.add(sel.source); set.add(sel.target); }
+		else if (sel.kind === 'entity') sel.senders.forEach((s) => set.add(s));
+		return set;
+	}
+
+	// Single unified effect for selection highlighting + theme colors
+	// Merging avoids double renderer.refresh() calls
 	$effect(() => {
 		if (!renderer || !g) return;
-		const nodes = activeNodes();
+
+		// --- Theme-dependent colors ---
+		const isLight = theme.value === 'light';
+		const labelClr = isLight ? '#1f2937' : '#cdd9e5';
+		const defaultEdgeClr = isLight ? '#9ca3af40' : '#8b949e30';
+		const dimNodeColor = isLight ? '#d1d5db60' : '#2d374850';
+		const dimEdgeColor = isLight ? '#d1d5db30' : '#2d374830';
+		const neighborAlpha = isLight ? 'cc' : 'aa';
+
+		renderer.setSetting('labelColor', { color: labelClr });
+		renderer.setSetting('defaultEdgeColor', defaultEdgeClr);
+
+		// Update default edge colors in graphology
+		g.forEachEdge((edge) => {
+			g!.setEdgeAttribute(edge, 'color', defaultEdgeClr);
+		});
+
+		// --- Selection highlighting ---
+		const allActive = activeNodes();
+		const primary = primaryNodes();
 		const edges = activeEdges();
 
-		const sel = filterState.selection;
-		const isLight = theme.value === 'light';
-		const dimNodeColor = isLight ? '#d1d5db80' : '#1b253580';
-		const dimEdgeColor = isLight ? '#f0f2f500' : '#0a0e1400';
-
 		renderer.setSetting('nodeReducer', (node: string, data: Record<string, any>) => {
-			if (!nodes) return data;
+			if (!allActive || !primary) return data;
 			const res = { ...data };
-			if (nodes.has(node)) {
-				if (
-					(sel.kind === 'person' && node === sel.sender) ||
-					(sel.kind === 'edge' &&
-						(node === sel.source || node === sel.target))
-				) {
-					res.size = data.size * 1.3;
-					res.zIndex = 2;
-				}
+			if (primary.has(node)) {
+				res.size = data.size * 1.3;
+				res.zIndex = 2;
+				res.highlighted = true;
+			} else if (allActive.has(node)) {
+				const baseColor = (data.color || '#8b949e').replace(/[0-9a-f]{2}$/i, '');
+				res.color = baseColor.length >= 7 ? baseColor + neighborAlpha : data.color;
+				res.zIndex = 1;
 			} else {
 				res.color = dimNodeColor;
 				res.label = '';
-				res.size = data.size * 0.5;
+				res.size = data.size * 0.4;
 				res.zIndex = 0;
 			}
 			return res;
@@ -378,29 +404,12 @@
 				res.zIndex = 1;
 			} else {
 				res.color = dimEdgeColor;
-				res.size = 0.15;
+				res.size = Math.max(data.size * 0.3, 0.15);
 				res.zIndex = 0;
 			}
 			return res;
 		});
 
-		renderer.refresh();
-	});
-
-	// Update Sigma label colors when theme changes
-	$effect(() => {
-		if (!renderer) return;
-		const t = theme.value;
-		const labelClr = t === 'light' ? '#1f2937' : '#cdd9e5';
-		const edgeClr = t === 'light' ? '#9ca3af40' : '#8b949e30';
-		renderer.setSetting('labelColor', { color: labelClr });
-		renderer.setSetting('defaultEdgeColor', edgeClr);
-		// Update edge colors in graphology
-		if (g) {
-			g.forEachEdge((edge) => {
-				g!.setEdgeAttribute(edge, 'color', edgeClr);
-			});
-		}
 		renderer.refresh();
 	});
 
@@ -515,7 +524,7 @@
 	}
 
 	.canvas-wrap {
-		height: clamp(400px, 50vh, 700px);
+		height: clamp(500px, 60vh, 900px);
 		width: 100%;
 		background: var(--graph-bg);
 		cursor: default;

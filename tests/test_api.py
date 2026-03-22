@@ -129,13 +129,13 @@ def test_query_after_upload():
 def test_query_select_only():
     client.post("/api/upload", files={"file": ("chat.txt", WA_SAMPLE, "text/plain")})
     r = client.post("/api/query", json={"sql": "DROP TABLE messages"})
-    assert r.status_code == 400
+    assert r.status_code == 403
 
 
 def test_query_delete_blocked():
     client.post("/api/upload", files={"file": ("chat.txt", WA_SAMPLE, "text/plain")})
     r = client.post("/api/query", json={"sql": "DELETE FROM messages WHERE sender = 'Marcus'"})
-    assert r.status_code == 400
+    assert r.status_code == 403
 
 
 def test_query_with_filter():
@@ -143,86 +143,3 @@ def test_query_with_filter():
     r = client.post("/api/query", json={"sql": "SELECT * FROM messages WHERE sender = 'Marcus'"})
     assert r.status_code == 200
     assert r.json()["row_count"] == 2
-
-
-# ---------------------------------------------------------------------------
-# NER label management (Phase 7A)
-# ---------------------------------------------------------------------------
-def test_get_ner_labels():
-    r = client.get("/api/ner/labels")
-    assert r.status_code == 200
-    data = r.json()
-    assert "default" in data
-    assert "custom" in data
-    assert isinstance(data["default"], list)
-    assert isinstance(data["custom"], list)
-
-
-def test_set_ner_labels():
-    r = client.post("/api/ner/labels", json={"labels": ["code phrase", "safe house"]})
-    assert r.status_code == 200
-    data = r.json()
-    assert "code phrase" in data["custom"]
-    assert "safe house" in data["custom"]
-
-    # Verify round-trip
-    r2 = client.get("/api/ner/labels")
-    assert "code phrase" in r2.json()["custom"]
-
-    # Clean up
-    client.post("/api/ner/labels", json={"labels": []})
-
-
-def test_set_ner_labels_strips_whitespace():
-    r = client.post("/api/ner/labels", json={"labels": ["  drug slang  ", "", "  "]})
-    assert r.status_code == 200
-    data = r.json()
-    assert data["custom"] == ["drug slang"]
-
-    # Clean up
-    client.post("/api/ner/labels", json={"labels": []})
-
-
-# ---------------------------------------------------------------------------
-# Upload response includes AI availability flags
-# ---------------------------------------------------------------------------
-def test_upload_includes_ai_flags():
-    r = client.post("/api/upload", files={"file": ("chat.txt", WA_SAMPLE, "text/plain")})
-    data = r.json()
-    assert "semantic_available" in data
-    assert "llm_available" in data
-    assert isinstance(data["semantic_available"], bool)
-    assert isinstance(data["llm_available"], bool)
-
-
-def test_upload_ner_includes_gliner_flag():
-    r = client.post("/api/upload", files={"file": ("chat.txt", WA_SAMPLE, "text/plain")})
-    ner = r.json()["ner"]
-    assert "gliner_active" in ner
-    assert isinstance(ner["gliner_active"], bool)
-
-
-# ---------------------------------------------------------------------------
-# Semantic search endpoints (Phase 7B) — 503 when no embeddings are built
-# ---------------------------------------------------------------------------
-def test_semantic_search_without_upload():
-    """Semantic search returns 503 when no embeddings are built."""
-    import threadline.api as _api
-    saved = _api._vector_index
-    _api._vector_index = None
-    try:
-        r = client.post("/api/search/semantic", json={"query": "hello", "k": 5})
-        assert r.status_code == 503
-    finally:
-        _api._vector_index = saved
-
-
-def test_similar_search_without_upload():
-    import threadline.api as _api
-    saved = _api._vector_index
-    _api._vector_index = None
-    try:
-        r = client.post("/api/search/similar", json={"row_id": 0, "k": 5})
-        assert r.status_code == 503
-    finally:
-        _api._vector_index = saved

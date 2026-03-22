@@ -1,25 +1,19 @@
 <script lang="ts">
 	import type { NerResult } from '$lib/types';
 	import { filterState, selectEntity } from '$lib/selection.svelte';
-	import CustomLabelEditor from './CustomLabelEditor.svelte';
-
 	let { ner }: { ner: NerResult } = $props();
 
 	const LABELS: Record<string, { icon: string; color: string; name: string }> = {
-		PERSON:       { icon: '👤', color: '#e07ab5', name: 'Person' },
-		ORG:          { icon: '🏢', color: '#b083f0', name: 'Organization' },
-		LOCATION:     { icon: '📍', color: '#00b4d8', name: 'Location' },
-		PHONE:        { icon: '📞', color: '#57ab5a', name: 'Phone' },
-		EMAIL:        { icon: '✉️', color: '#2d7ff9', name: 'Email' },
-		URL:          { icon: '🔗', color: '#986ee2', name: 'Link' },
-		MONEY:        { icon: '💰', color: '#c69026', name: 'Money' },
-		CRYPTO_WALLET:{ icon: '🪙', color: '#d49e6a', name: 'Crypto' },
-		COORDINATES:  { icon: '🌐', color: '#56b6c2', name: 'Coordinates' },
-		DATE:         { icon: '📅', color: '#2d7ff9', name: 'Date' },
-		DRUG:         { icon: '💊', color: '#e05252', name: 'Drug' },
-		WEAPON:       { icon: '🔫', color: '#cc4444', name: 'Weapon' },
-		VEHICLE:      { icon: '🚗', color: '#7a8b99', name: 'Vehicle' },
-		ALIAS:        { icon: '🎭', color: '#c77dba', name: 'Alias' },
+		PERSON:       { icon: '>', color: '#e07ab5', name: 'Person' },
+		ORG:          { icon: '>', color: '#b083f0', name: 'Company' },
+		LOCATION:     { icon: '>', color: '#00b4d8', name: 'Location' },
+		PHONE:        { icon: '>', color: '#57ab5a', name: 'Phone Number' },
+		EMAIL:        { icon: '>', color: '#2d7ff9', name: 'Email Address' },
+		URL:          { icon: '>', color: '#986ee2', name: 'Web Link' },
+		MONEY:        { icon: '>', color: '#c69026', name: 'Money Amount' },
+		CRYPTO_WALLET:{ icon: '>', color: '#d49e6a', name: 'Crypto Wallet' },
+		COORDINATES:  { icon: '>', color: '#56b6c2', name: 'GPS Coordinates' },
+		DATE:         { icon: '>', color: '#2d7ff9', name: 'Date' },
 	};
 
 	function lbl(key: string) {

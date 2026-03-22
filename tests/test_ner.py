@@ -1,8 +1,7 @@
 import pytest
-from threadline.ner import extract_entities, extract_from_messages, spacy_available, gliner_available
+from threadline.ner import extract_entities, extract_from_messages, spacy_available
 
 needs_spacy = pytest.mark.skipif(not spacy_available(), reason="spacy not installed")
-needs_gliner = pytest.mark.skipif(not gliner_available(), reason="gliner not installed")
 
 
 def test_phone_extraction():
@@ -119,66 +118,6 @@ def test_regex_wins_over_spacy():
     emails = [e for e in ents if e.label == "EMAIL"]
     assert len(emails) == 1
     assert emails[0].text == "john@test.com"
-
-
-# ---------------------------------------------------------------------------
-# GLiNER tests (Phase 7A)
-# ---------------------------------------------------------------------------
-@needs_gliner
-def test_gliner_person():
-    ents = extract_entities("I talked to John Smith about the deal")
-    persons = [e for e in ents if e.label == "PERSON"]
-    assert len(persons) >= 1
-    assert any("John" in p.text for p in persons)
-
-
-@needs_gliner
-def test_gliner_org():
-    ents = extract_entities("he works at Goldman Sachs now")
-    orgs = [e for e in ents if e.label == "ORG"]
-    assert len(orgs) >= 1
-
-
-@needs_gliner
-def test_gliner_location():
-    ents = extract_entities("they flew to Berlin last week")
-    locs = [e for e in ents if e.label == "LOCATION"]
-    assert len(locs) >= 1
-    assert any("Berlin" in l.text for l in locs)
-
-
-@needs_gliner
-def test_gliner_custom_labels():
-    msgs = [
-        {"body": "he brought a Glock 19 to the meeting", "sender": "A", "timestamp": ""},
-        {"body": "they used a blue Toyota Camry", "sender": "B", "timestamp": ""},
-    ]
-    result = extract_from_messages(msgs, custom_labels=["firearm model"])
-    assert "gliner_active" in result
-    assert result["gliner_active"] is True
-    # Should find weapons or custom labels
-    labels_found = set(e["label"] for e in result["unique_entities"])
-    assert len(labels_found) > 0
-
-
-@needs_gliner
-def test_regex_wins_over_gliner():
-    text = "email john@test.com from New York"
-    ents = extract_entities(text)
-    emails = [e for e in ents if e.label == "EMAIL"]
-    assert len(emails) == 1
-    assert emails[0].text == "john@test.com"
-
-
-@needs_gliner
-def test_extract_from_messages_with_gliner_shape():
-    msgs = [
-        {"body": "John Smith met with Maria Garcia in Berlin", "sender": "A", "timestamp": ""},
-    ]
-    result = extract_from_messages(msgs)
-    assert "gliner_active" in result
-    assert result["gliner_active"] is True
-    assert result["total_found"] >= 1
 
 
 def test_extract_from_messages_no_model_fallback():

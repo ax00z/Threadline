@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import type { Message } from '$lib/types';
 	import { filterState, setTimeRange, clearTimeRange } from '$lib/selection.svelte';
+	import { theme } from '$lib/theme.svelte';
 	import {
 		Chart,
 		BarController,
@@ -18,14 +19,23 @@
 	let canvas: HTMLCanvasElement;
 	let chart: Chart | undefined;
 	let allLabels: string[] = [];
-	let baseColor = '#2d7ff940';
-	let dimColor = '#2d7ff912';
-	let accentColor = '#2d7ff9';
 	let collapsed = $state(false);
 
 	let dragStartIdx: number | null = null;
 	let dragEndIdx: number | null = null;
 	let isDragging = false;
+	let rafPending = false;
+
+	function themeColors() {
+		const isLight = theme.value === 'light';
+		return {
+			base: isLight ? '#5c6e2e40' : '#2d7ff940',
+			dim: isLight ? '#5c6e2e12' : '#2d7ff912',
+			accent: isLight ? '#5c6e2e' : '#2d7ff9',
+			grid: isLight ? '#c4c0b680' : '#1b253580',
+			tick: isLight ? '#5a5650' : '#768390',
+		};
+	}
 
 	function buildDailyCounts() {
 		const counts = new Map<string, number>();
@@ -79,7 +89,14 @@
 		if (!isDragging) return;
 		const idx = getBarIndex(e);
 		if (idx !== null) dragEndIdx = idx;
-		updateBrushVisuals();
+		// Throttle visual updates via rAF to avoid render thrashing
+		if (!rafPending) {
+			rafPending = true;
+			requestAnimationFrame(() => {
+				updateBrushVisuals();
+				rafPending = false;
+			});
+		}
 	}
 
 	function handleMouseUp() {
@@ -95,17 +112,22 @@
 		updateBrushVisuals();
 	}
 
+	function handleMouseLeave() {
+		if (isDragging) handleMouseUp();
+	}
+
 	function updateBrushVisuals() {
 		if (!chart || !chart.data.datasets[0]) return;
+		const colors = themeColors();
 		const ds = chart.data.datasets[0];
 		if (dragStartIdx !== null && dragEndIdx !== null) {
 			const lo = Math.min(dragStartIdx, dragEndIdx);
 			const hi = Math.max(dragStartIdx, dragEndIdx);
 			ds.backgroundColor = allLabels.map((_, i) =>
-				i >= lo && i <= hi ? baseColor : dimColor
+				i >= lo && i <= hi ? colors.base : colors.dim
 			) as any;
 			ds.borderColor = allLabels.map((_, i) =>
-				i >= lo && i <= hi ? accentColor : accentColor + '30'
+				i >= lo && i <= hi ? colors.accent : colors.accent + '30'
 			) as any;
 		}
 		chart.update('none');
@@ -116,20 +138,40 @@
 		dragStartIdx = null;
 		dragEndIdx = null;
 		if (chart && chart.data.datasets[0]) {
-			chart.data.datasets[0].backgroundColor = baseColor;
-			chart.data.datasets[0].borderColor = accentColor;
+			const colors = themeColors();
+			chart.data.datasets[0].backgroundColor = colors.base;
+			chart.data.datasets[0].borderColor = colors.accent;
 			chart.update('none');
 		}
 	}
 
+	// Sync brush reset when external code clears time range
 	$effect(() => {
 		if (!filterState.timeRange && chart && chart.data.datasets[0]) {
 			dragStartIdx = null;
 			dragEndIdx = null;
-			chart.data.datasets[0].backgroundColor = baseColor;
-			chart.data.datasets[0].borderColor = accentColor;
+			const colors = themeColors();
+			chart.data.datasets[0].backgroundColor = colors.base;
+			chart.data.datasets[0].borderColor = colors.accent;
 			chart.update('none');
 		}
+	});
+
+	// Update chart colors when theme changes
+	$effect(() => {
+		if (!chart) return;
+		const _t = theme.value; // track dependency
+		const colors = themeColors();
+		const xScale = chart.options.scales?.x as any;
+		const yScale = chart.options.scales?.y as any;
+		if (xScale) { xScale.grid.color = colors.grid; xScale.ticks.color = colors.tick; }
+		if (yScale) { yScale.grid.color = colors.grid; yScale.ticks.color = colors.tick; }
+		// Reset bar colors if no brush active
+		if (dragStartIdx === null && chart.data.datasets[0]) {
+			chart.data.datasets[0].backgroundColor = colors.base;
+			chart.data.datasets[0].borderColor = colors.accent;
+		}
+		chart.update('none');
 	});
 
 	onMount(() => {
@@ -137,8 +179,10 @@
 		allLabels = dc.labels;
 		if (dc.labels.length === 0) return;
 
+		const colors = themeColors();
+
 		requestAnimationFrame(() => {
-			if (collapsed) return;
+			if (collapsed || !canvas) return;
 			chart = new Chart(canvas, {
 				type: 'bar',
 				data: {
@@ -146,8 +190,8 @@
 					datasets: [
 						{
 							data: dc.values,
-							backgroundColor: baseColor,
-							borderColor: accentColor,
+							backgroundColor: colors.base,
+							borderColor: colors.accent,
 							borderWidth: 1,
 							borderRadius: 2
 						}
@@ -176,9 +220,9 @@
 					},
 					scales: {
 						x: {
-							grid: { color: '#1b2535' },
+							grid: { color: colors.grid },
 							ticks: {
-								color: '#768390',
+								color: colors.tick,
 								maxRotation: 0,
 								maxTicksLimit: 12,
 								callback: function (_: any, index: number) {
@@ -194,8 +238,8 @@
 						},
 						y: {
 							beginAtZero: true,
-							grid: { color: '#1b2535' },
-							ticks: { color: '#768390' }
+							grid: { color: colors.grid },
+							ticks: { color: colors.tick }
 						}
 					}
 				}
@@ -204,15 +248,14 @@
 			canvas.addEventListener('mousedown', handleMouseDown);
 			canvas.addEventListener('mousemove', handleMouseMove);
 			canvas.addEventListener('mouseup', handleMouseUp);
-			canvas.addEventListener('mouseleave', () => {
-				if (isDragging) handleMouseUp();
-			});
+			canvas.addEventListener('mouseleave', handleMouseLeave);
 		});
 
 		return () => {
 			canvas?.removeEventListener('mousedown', handleMouseDown);
 			canvas?.removeEventListener('mousemove', handleMouseMove);
 			canvas?.removeEventListener('mouseup', handleMouseUp);
+			canvas?.removeEventListener('mouseleave', handleMouseLeave);
 			chart?.destroy();
 		};
 	});
@@ -223,8 +266,7 @@
 		<span class="toggle-icon">{collapsed ? '▸' : '▾'}</span>
 		<span class="toggle-title">Activity Over Time</span>
 		{#if filterState.timeRange}
-			<!-- svelte-ignore a11y_click_events_have_key_events -->
-			<span class="clear-range" role="button" tabindex="-1" onclick={(e) => { e.stopPropagation(); handleClearRange(); }}>Clear range</span>
+			<span class="clear-range" role="button" tabindex="0" onclick={(e) => { e.stopPropagation(); handleClearRange(); }} onkeydown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); handleClearRange(); } }}>Clear range</span>
 		{/if}
 		<span class="hint">drag to select a time range</span>
 	</button>
@@ -283,6 +325,7 @@
 		font-size: 0.68rem;
 		padding: 0.15rem 0.4rem;
 		cursor: pointer;
+		font-family: inherit;
 	}
 
 	.clear-range:hover {

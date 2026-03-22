@@ -108,11 +108,13 @@ def cluster_topics(messages: list[dict], n_clusters: int = 0) -> dict[str, Any]:
     from sklearn.cluster import MiniBatchKMeans
 
     # Sample if too many messages — TF-IDF on 100k+ docs is slow
+    # 2000 samples is plenty for TF-IDF convergence, halves computation time
     import random
+    _TOPIC_SAMPLE_SIZE = 2000
     sample = messages
-    if len(messages) > 5000:
+    if len(messages) > _TOPIC_SAMPLE_SIZE:
         rng = random.Random(42)
-        sample = rng.sample(messages, 5000)
+        sample = rng.sample(messages, _TOPIC_SAMPLE_SIZE)
 
     bodies = [m.get("body", "") for m in sample]
     senders = [m.get("sender", "") for m in sample]

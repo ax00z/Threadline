@@ -2,7 +2,6 @@
 """PyInstaller spec for Threadline — single portable exe."""
 
 import os
-import sys
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = SPECPATH
@@ -11,12 +10,7 @@ WEB_BUILD = os.path.join(ROOT, 'web', 'build')
 # Collect vaderSentiment lexicon data
 vader_datas = collect_data_files('vaderSentiment')
 
-# spaCy excluded from bundle — too large and causes pydantic v1 conflicts
-# Regex NER still works without spaCy
-spacy_datas = []
-spacy_hidden = []
-
-# sklearn if installed
+# sklearn if installed (used by intel.py for TF-IDF clustering)
 sklearn_hidden = []
 try:
     import sklearn
@@ -29,9 +23,8 @@ a = Analysis(
     pathex=[os.path.join(ROOT, 'src')],
     binaries=[],
     datas=[
-        (WEB_BUILD, 'web/build'),  # Frontend build
+        (WEB_BUILD, 'web/build'),
         *vader_datas,
-        *spacy_datas,
     ],
     hiddenimports=[
         'threadline',
@@ -75,13 +68,19 @@ a = Analysis(
         'duckdb',
         'vaderSentiment',
         'vaderSentiment.vaderSentiment',
-        *spacy_hidden,
         *sklearn_hidden,
     ],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['tkinter', 'matplotlib', 'PIL', 'IPython', 'notebook', 'pytest', 'spacy', 'thinc', 'cymem', 'preshed', 'blis', 'srsly', 'catalogue', 'en_core_web_sm'],
+    excludes=[
+        'tkinter', 'matplotlib', 'PIL', 'IPython', 'notebook', 'pytest',
+        'spacy', 'thinc', 'cymem', 'preshed', 'blis', 'srsly',
+        'catalogue', 'en_core_web_sm',
+        'torch', 'torchvision', 'torchaudio',
+        'gliner', 'sentence_transformers', 'transformers',
+        'huggingface_hub', 'tokenizers',
+    ],
     noarchive=False,
 )
 

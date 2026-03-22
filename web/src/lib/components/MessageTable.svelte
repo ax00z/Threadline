@@ -10,12 +10,17 @@
 		senderColors: Map<string, string>;
 	} = $props();
 
+	// Virtual scrolling constants
+	const ROW_HEIGHT = 36;
+	const OVERSCAN = 5;
+
 	let search = $state('');
 	let debouncedSearch = $state('');
 	let searchTimer: ReturnType<typeof setTimeout> | undefined;
 	let collapsed = $state(false);
-	const PAGE_SIZE = 100;
-	let page = $state(0);
+	let scrollEl: HTMLDivElement | undefined = $state();
+	let scrollTop = $state(0);
+	let clientHeight = $state(600);
 
 	// Debounce search input
 	$effect(() => {
@@ -40,7 +45,6 @@
 		const tr = filterState.timeRange;
 		let msgs: Message[];
 
-		// Use sender index for person/edge/entity filters (most common interaction)
 		if (sel.kind === 'person') {
 			msgs = senderIndex.get(sel.sender) || [];
 		} else if (sel.kind === 'edge') {
@@ -67,7 +71,6 @@
 			msgs = msgs.filter((m) => m.timestamp >= tr.start && m.timestamp <= tr.end);
 		}
 
-		// text search (debounced)
 		if (debouncedSearch) {
 			const q = debouncedSearch.toLowerCase();
 			msgs = msgs.filter(
@@ -80,14 +83,28 @@
 		return msgs;
 	});
 
-	// Reset pagination when filters change
+	// Reset scroll only when selection or timeRange changes (not on every search keystroke)
 	$effect(() => {
-		filtered;
-		page = 0;
+		// Track only selection and timeRange — not the search-derived `filtered`
+		const _sel = filterState.selection;
+		const _tr = filterState.timeRange;
+		if (scrollEl) scrollEl.scrollTop = 0;
+		scrollTop = 0;
 	});
 
-	let paged = $derived(filtered.slice(0, (page + 1) * PAGE_SIZE));
-	let hasMore = $derived(paged.length < filtered.length);
+	// Virtual scroll calculations
+	let totalHeight = $derived(filtered.length * ROW_HEIGHT);
+	let startIdx = $derived(Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN));
+	let endIdx = $derived(Math.min(filtered.length, Math.ceil((scrollTop + clientHeight) / ROW_HEIGHT) + OVERSCAN));
+	let visibleSlice = $derived(filtered.slice(startIdx, endIdx));
+	let offsetY = $derived(startIdx * ROW_HEIGHT);
+
+	function handleScroll() {
+		if (scrollEl) {
+			scrollTop = scrollEl.scrollTop;
+			clientHeight = scrollEl.clientHeight;
+		}
+	}
 
 	// label for the active filter
 	let filterLabel = $derived.by(() => {
@@ -95,7 +112,7 @@
 		if (sel.kind === 'person') return sel.sender;
 		if (sel.kind === 'edge') return `${sel.source} ↔ ${sel.target}`;
 		if (sel.kind === 'entity') return `${sel.label}: ${sel.text}`;
-		if (sel.kind === 'anomaly') return `Anomaly (${sel.indices.length} messages)`;
+		if (sel.kind === 'anomaly') return `Flagged (${sel.indices.length} messages)`;
 		return '';
 	});
 
@@ -120,32 +137,38 @@
 		{#if filterLabel}
 			<div class="filter-bar">
 				<span class="filter-label">Showing: {filterLabel}</span>
-				<button class="filter-clear" onclick={() => clearSelection()}>×</button>
+				<button class="filter-clear" onclick={() => clearSelection()}>x</button>
 			</div>
 		{/if}
 
 		<div class="search-bar">
-			<input type="text" bind:value={search} placeholder="Search messages or senders…" />
+			<input type="text" bind:value={search} placeholder="Search messages or senders..." />
 		</div>
 
-		<div class="scroll-area">
-			{#each paged as msg (msg.line_number)}
-				<div class="row" style="border-left-color: {senderColors.get(msg.sender) || '#555'}">
-					<span class="ts">{fmtTime(msg.timestamp)}</span>
-					<button
-						class="sender"
-						style="color: {senderColors.get(msg.sender) || '#aaa'}"
-						onclick={() => selectPerson(msg.sender)}
-					>
-						{msg.sender}
-					</button>
-					<span class="body">{msg.body}</span>
+		<div class="scroll-area" bind:this={scrollEl} onscroll={handleScroll}>
+			<div class="virtual-container" style="height: {totalHeight}px; position: relative;">
+				<div style="transform: translateY({offsetY}px);">
+					{#each visibleSlice as msg (msg.line_number)}
+						<div class="row" style="height: {ROW_HEIGHT}px; border-left-color: {senderColors.get(msg.sender) || '#555'}">
+							<span class="ts">{fmtTime(msg.timestamp)}</span>
+							<button
+								class="sender"
+								style="color: {senderColors.get(msg.sender) || '#aaa'}"
+								onclick={() => selectPerson(msg.sender)}
+							>
+								{msg.sender}
+							</button>
+							<span class="body">{msg.body}</span>
+						</div>
+					{/each}
 				</div>
-			{/each}
-			{#if hasMore}
-				<button class="load-more" onclick={() => page++}>
-					Load more ({filtered.length - paged.length} remaining)
-				</button>
+			</div>
+		</div>
+
+		<div class="scroll-status">
+			<span>{filtered.length.toLocaleString()} messages</span>
+			{#if filtered.length !== messages.length}
+				<span class="filtered-note">(filtered from {messages.length.toLocaleString()})</span>
 			{/if}
 		</div>
 	{/if}
@@ -155,7 +178,9 @@
 	.table-wrap {
 		display: flex;
 		flex-direction: column;
-		height: 100%;
+		height: 600px;
+		min-height: 300px;
+		max-height: 80vh;
 		background: var(--bg-card);
 		border-radius: var(--radius);
 		overflow: hidden;
@@ -163,6 +188,8 @@
 
 	.table-wrap.collapsed {
 		height: auto;
+		min-height: 0;
+		max-height: none;
 	}
 
 	.collapse-header {
@@ -239,6 +266,7 @@
 		gap: 0.75rem;
 		padding: 0.75rem 1rem;
 		border-bottom: 1px solid var(--border);
+		flex-shrink: 0;
 	}
 
 	.search-bar input {
@@ -267,14 +295,20 @@
 		min-height: 0;
 	}
 
+	.virtual-container {
+		width: 100%;
+	}
+
 	.row {
 		display: flex;
 		gap: 0.75rem;
-		padding: 0.5rem 1rem;
+		padding: 0 1rem;
 		border-left: 3px solid transparent;
 		border-bottom: 1px solid var(--border);
 		font-size: 0.83rem;
-		align-items: baseline;
+		align-items: center;
+		overflow: hidden;
+		box-sizing: border-box;
 	}
 
 	.row:hover {
@@ -284,19 +318,19 @@
 	.ts {
 		color: var(--text-muted);
 		font-family: var(--font-mono);
-		font-size: 0.75rem;
+		font-size: 0.72rem;
 		white-space: nowrap;
 		flex-shrink: 0;
 	}
 
 	.sender {
 		font-weight: 600;
-		font-size: 0.8rem;
+		font-size: 0.78rem;
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
 		flex-shrink: 0;
-		width: 120px;
+		width: 110px;
 		background: none;
 		border: none;
 		padding: 0;
@@ -310,26 +344,27 @@
 
 	.body {
 		color: var(--text-primary);
-		white-space: pre-wrap;
-		word-break: break-word;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
 		flex: 1;
 		min-width: 0;
+		font-size: 0.78rem;
 	}
 
-	.load-more {
-		display: block;
-		width: 100%;
-		padding: 0.6rem;
-		background: var(--bg-secondary);
-		border: none;
+	.scroll-status {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.35rem 1rem;
 		border-top: 1px solid var(--border);
-		color: var(--accent);
-		font-size: 0.8rem;
-		cursor: pointer;
-		text-align: center;
+		font-size: 0.68rem;
+		font-family: var(--font-mono);
+		color: var(--text-muted);
+		flex-shrink: 0;
 	}
 
-	.load-more:hover {
-		background: var(--bg-hover);
+	.filtered-note {
+		opacity: 0.6;
 	}
 </style>
