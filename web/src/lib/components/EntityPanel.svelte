@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { NerResult } from '$lib/types';
 	import { filterState, selectEntity } from '$lib/selection.svelte';
+	import CustomLabelEditor from './CustomLabelEditor.svelte';
 
 	let { ner }: { ner: NerResult } = $props();
 
@@ -15,6 +16,10 @@
 		CRYPTO_WALLET:{ icon: '🪙', color: '#d49e6a', name: 'Crypto' },
 		COORDINATES:  { icon: '🌐', color: '#56b6c2', name: 'Coordinates' },
 		DATE:         { icon: '📅', color: '#2d7ff9', name: 'Date' },
+		DRUG:         { icon: '💊', color: '#e05252', name: 'Drug' },
+		WEAPON:       { icon: '🔫', color: '#cc4444', name: 'Weapon' },
+		VEHICLE:      { icon: '🚗', color: '#7a8b99', name: 'Vehicle' },
+		ALIAS:        { icon: '🎭', color: '#c77dba', name: 'Alias' },
 	};
 
 	function lbl(key: string) {
@@ -85,6 +90,10 @@
 				</button>
 			{/each}
 		</div>
+
+		{#if ner.gliner_active}
+			<CustomLabelEditor />
+		{/if}
 
 		<div class="entity-list">
 			{#each visibleEntities as entity (entity.label + '|' + entity.text)}

@@ -15,7 +15,31 @@ class Entity:
         return asdict(self)
 
 
-# try loading spacy, totally fine if it's not installed or broken
+# ---------------------------------------------------------------------------
+# GLiNER — zero-shot NER (lazy loaded, optional)
+# ---------------------------------------------------------------------------
+_gliner_model = None
+_gliner_tried = False
+
+
+def _load_gliner():
+    global _gliner_model, _gliner_tried
+    if _gliner_tried:
+        return _gliner_model
+    _gliner_tried = True
+    try:
+        from gliner import GLiNER
+        _gliner_model = GLiNER.from_pretrained("urchade/gliner_multi-v2.1")
+    except Exception:
+        _gliner_model = None
+    return _gliner_model
+
+
+def gliner_available() -> bool:
+    return _load_gliner() is not None
+
+
+# Fallback: try loading spacy if GLiNER is not available
 _nlp = None
 try:
     import warnings
@@ -35,7 +59,28 @@ _SPACY_LABEL_MAP = {
 }
 
 
-# this is pretty loose, catches some junk but better than missing real numbers
+# ---------------------------------------------------------------------------
+# GLiNER label configuration
+# ---------------------------------------------------------------------------
+_DEFAULT_GLINER_LABELS = [
+    "person", "organization", "location",
+    "drug name", "weapon", "vehicle", "alias",
+]
+
+_GLINER_LABEL_MAP = {
+    "person": "PERSON",
+    "organization": "ORG",
+    "location": "LOCATION",
+    "drug name": "DRUG",
+    "weapon": "WEAPON",
+    "vehicle": "VEHICLE",
+    "alias": "ALIAS",
+}
+
+
+# ---------------------------------------------------------------------------
+# Regex patterns (deterministic, always active, take priority)
+# ---------------------------------------------------------------------------
 _PHONE = re.compile(
     r"(?<!\d)"
     r"(?:\+?\d{1,3}[\s\-.]?)?"
@@ -121,8 +166,35 @@ def extract_entities(text: str) -> list[Entity]:
             ))
             seen_spans.add(span)
 
-    # spacy pass for names/orgs/locations
-    if _nlp is not None and text.strip():
+    # GLiNER pass for zero-shot NER (preferred over spaCy)
+    model = _load_gliner()
+    if model is not None and text.strip():
+        try:
+            gliner_ents = model.predict_entities(
+                text, _DEFAULT_GLINER_LABELS, threshold=0.5,
+            )
+            for ent in gliner_ents:
+                span = (ent["start"], ent["end"])
+                if _overlaps(span, seen_spans):
+                    continue
+                cleaned = ent["text"].strip()
+                if len(cleaned) < 2:
+                    continue
+                raw_label = ent["label"]
+                mapped = _GLINER_LABEL_MAP.get(
+                    raw_label, raw_label.upper().replace(" ", "_"),
+                )
+                entities.append(Entity(
+                    text=cleaned,
+                    label=mapped,
+                    start=ent["start"],
+                    end=ent["end"],
+                ))
+                seen_spans.add(span)
+        except Exception:
+            pass  # graceful degradation
+    elif _nlp is not None and text.strip():
+        # Fallback: spacy pass for names/orgs/locations
         doc = _nlp(text)
         for ent in doc.ents:
             mapped = _SPACY_LABEL_MAP.get(ent.label_)
@@ -131,7 +203,6 @@ def extract_entities(text: str) -> list[Entity]:
             span = (ent.start_char, ent.end_char)
             if _overlaps(span, seen_spans):
                 continue
-            # skip single-char or whitespace-only
             cleaned = ent.text.strip()
             if len(cleaned) < 2:
                 continue
@@ -152,7 +223,7 @@ def spacy_available() -> bool:
 
 
 def _extract_regex_only(text: str) -> list[Entity]:
-    """Fast regex-only extraction (no spaCy)."""
+    """Fast regex-only extraction (no spaCy/GLiNER)."""
     entities: list[Entity] = []
     seen_spans: set[tuple[int, int]] = set()
     for pattern, label in _PATTERNS:
@@ -168,7 +239,12 @@ def _extract_regex_only(text: str) -> list[Entity]:
     return entities
 
 
-def extract_from_messages(messages: list[dict], *, _body_cache: dict | None = None) -> dict:
+def extract_from_messages(
+    messages: list[dict],
+    *,
+    custom_labels: list[str] | None = None,
+    _body_cache: dict | None = None,
+) -> dict:
     label_counts: dict[str, int] = {}
     sender_entities: dict[str, dict[str, set[str]]] = {}
     unique: dict[str, dict] = {}
@@ -200,8 +276,16 @@ def extract_from_messages(messages: list[dict], *, _body_cache: dict | None = No
             if sender not in unique[key]["senders"]:
                 unique[key]["senders"].append(sender)
 
-    # Phase 2: spaCy batch pass (much faster than per-message)
-    if _nlp is not None:
+    # Phase 2: GLiNER batch pass (zero-shot NER, preferred)
+    model = _load_gliner()
+    if model is not None:
+        all_labels = list(_DEFAULT_GLINER_LABELS)
+        if custom_labels:
+            for cl in custom_labels:
+                cl_clean = cl.strip().lower()
+                if cl_clean and cl_clean not in all_labels:
+                    all_labels.append(cl_clean)
+
         # Deduplicate bodies to avoid processing the same text twice
         body_senders: dict[str, list[str]] = {}
         for msg in messages:
@@ -210,7 +294,58 @@ def extract_from_messages(messages: list[dict], *, _body_cache: dict | None = No
                 body_senders.setdefault(body, []).append(msg.get("sender", "Unknown"))
 
         unique_bodies = list(body_senders.keys())
-        # Process in batches with nlp.pipe for massive speedup
+
+        # Build regex spans per body for overlap checking
+        body_regex_spans: dict[str, set[tuple[int, int]]] = {}
+        for body in unique_bodies:
+            spans: set[tuple[int, int]] = set()
+            for e in _extract_regex_only(body):
+                spans.add((e.start, e.end))
+            body_regex_spans[body] = spans
+
+        for body in unique_bodies:
+            try:
+                gliner_ents = model.predict_entities(
+                    body, all_labels, threshold=0.5,
+                )
+            except Exception:
+                continue
+
+            senders = body_senders[body]
+            regex_spans = body_regex_spans[body]
+
+            for ent in gliner_ents:
+                span = (ent["start"], ent["end"])
+                if _overlaps(span, regex_spans):
+                    continue
+                cleaned = ent["text"].strip()
+                if len(cleaned) < 2:
+                    continue
+                raw_label = ent["label"]
+                mapped = _GLINER_LABEL_MAP.get(
+                    raw_label, raw_label.upper().replace(" ", "_"),
+                )
+                count_mult = len(senders)
+                total_found += count_mult
+                label_counts[mapped] = label_counts.get(mapped, 0) + count_mult
+                key = f"{mapped}:{cleaned}"
+                if key not in unique:
+                    unique[key] = {"text": cleaned, "label": mapped, "count": 0, "senders": []}
+                unique[key]["count"] += count_mult
+                for s in set(senders):
+                    sender_entities.setdefault(s, {}).setdefault(mapped, set()).add(cleaned)
+                    if s not in unique[key]["senders"]:
+                        unique[key]["senders"].append(s)
+
+    elif _nlp is not None:
+        # Fallback: spaCy batch pass
+        body_senders: dict[str, list[str]] = {}
+        for msg in messages:
+            body = msg.get("body", "")
+            if body and len(body) > 2:
+                body_senders.setdefault(body, []).append(msg.get("sender", "Unknown"))
+
+        unique_bodies = list(body_senders.keys())
         for doc, body in zip(_nlp.pipe(unique_bodies, batch_size=256), unique_bodies):
             senders = body_senders[body]
             for ent in doc.ents:
@@ -220,7 +355,7 @@ def extract_from_messages(messages: list[dict], *, _body_cache: dict | None = No
                 cleaned = ent.text.strip()
                 if len(cleaned) < 2:
                     continue
-                count_mult = len(senders)  # how many messages had this body
+                count_mult = len(senders)
                 total_found += count_mult
                 label_counts[mapped] = label_counts.get(mapped, 0) + count_mult
                 key = f"{mapped}:{cleaned}"
@@ -250,4 +385,5 @@ def extract_from_messages(messages: list[dict], *, _body_cache: dict | None = No
         },
         "total_found": total_found,
         "spacy_active": spacy_available(),
+        "gliner_active": gliner_available(),
     }

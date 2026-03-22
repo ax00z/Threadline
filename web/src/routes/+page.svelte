@@ -23,6 +23,8 @@
 	import ResponseTimePanel from '$lib/components/ResponseTimePanel.svelte';
 	import QueryConsole from '$lib/components/QueryConsole.svelte';
 	import IntelPanel from '$lib/components/IntelPanel.svelte';
+	import SemanticSearch from '$lib/components/SemanticSearch.svelte';
+	import AiPanel from '$lib/components/AiPanel.svelte';
 
 	type View = 'idle' | 'uploading' | 'parsed' | 'error';
 
@@ -179,6 +181,21 @@
 
 				<section class="section-intel">
 					<IntelPanel intel={data.intel} />
+				</section>
+
+				<section class="section-ai">
+					<div class="panel-semantic">
+						{#if data.semantic_available}
+							<SemanticSearch {senderColors} />
+						{/if}
+					</div>
+					<div class="panel-ai-llm">
+						<AiPanel
+							llmAvailable={data.llm_available ?? false}
+							semanticAvailable={data.semantic_available ?? false}
+							senders={Object.keys(data.stats.senders)}
+						/>
+					</div>
 				</section>
 
 				<section class="section-insights">
@@ -384,6 +401,18 @@
 		min-width: 0;
 	}
 
+	.section-ai {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.75rem;
+	}
+
+	.panel-semantic,
+	.panel-ai-llm {
+		flex: 1 1 400px;
+		min-width: 0;
+	}
+
 	.section-insights {
 		display: flex;
 		flex-wrap: wrap;
@@ -400,6 +429,7 @@
 	.section-timeline,
 	.section-relationships,
 	.section-intel,
+	.section-ai,
 	.section-advanced {
 		flex-shrink: 0;
 	}
@@ -411,6 +441,7 @@
 	.section-duo,
 	.section-relationships,
 	.section-intel,
+	.section-ai,
 	.section-insights,
 	.section-advanced {
 		content-visibility: auto;
@@ -447,6 +478,8 @@
 		.panel-groups,
 		.panel-entities,
 		.panel-anomalies,
+		.panel-semantic,
+		.panel-ai-llm,
 		.panel-sentiment,
 		.panel-heatmap,
 		.panel-response {
