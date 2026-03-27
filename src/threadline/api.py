@@ -270,10 +270,10 @@ async def upload(file: UploadFile = File(...)):
                     results[fname] = None
                 print(f"[perf] {fname}: {time.perf_counter()-t2:.2f}s")
 
-        graph = results["graph"]
-        ner = results["ner"]
+        graph = results["graph"] or {"nodes": [], "edges": [], "communities": [], "sender_counts": {}}
+        ner = results["ner"] or {"entities": [], "unique_entities": [], "label_counts": {}, "sender_entities": {}, "total_found": 0}
 
-        anomalies = detect_anomalies(messages, ner_entities=ner.get("entities"))
+        anomalies = detect_anomalies(messages, ner_entities=ner.get("entities", []))
         t3 = time.perf_counter()
         print(f"[perf] anomalies: {t3-t2:.2f}s")
 

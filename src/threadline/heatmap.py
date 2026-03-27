@@ -11,7 +11,7 @@ def build_heatmap(messages: list[dict]) -> dict:
     for msg in messages:
         try:
             dt = datetime.fromisoformat(msg["timestamp"])
-        except (ValueError, KeyError):
+        except (ValueError, TypeError, KeyError):
             continue
         dow = dt.weekday()
         hour = dt.hour

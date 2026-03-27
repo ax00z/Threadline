@@ -66,6 +66,9 @@ a = Analysis(
         'python_multipart',
         'networkx',
         'duckdb',
+        'scipy',
+        'scipy.sparse',
+        'scipy.sparse.csgraph',
         'vaderSentiment',
         'vaderSentiment.vaderSentiment',
         *sklearn_hidden,
@@ -80,6 +83,7 @@ a = Analysis(
         'torch', 'torchvision', 'torchaudio',
         'gliner', 'sentence_transformers', 'transformers',
         'huggingface_hub', 'tokenizers',
+        'polars', 'pyarrow', 'pandas', 'altair',
     ],
     noarchive=False,
 )

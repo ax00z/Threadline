@@ -30,8 +30,8 @@ def compute_pairwise(
                 continue
 
         key = tuple(sorted([a, b]))
-        ts = messages[i + 1]["timestamp"]
-        date_str = ts[:10]
+        ts = messages[i + 1].get("timestamp") or ""
+        date_str = ts[:10] if len(ts) >= 10 else ts
 
         if key not in pairs:
             pairs[key] = {

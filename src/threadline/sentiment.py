@@ -34,7 +34,7 @@ def analyze_sentiment(messages: list[dict]) -> dict:
     scored: list[dict] = []
     _cache: dict[str, dict] = {}
     for msg in messages:
-        body = msg.get("body", "")
+        body = msg.get("body") or ""
         if body in _cache:
             scores = _cache[body]
         else:

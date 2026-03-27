@@ -85,10 +85,6 @@
 			{/each}
 		</div>
 
-		{#if ner.gliner_active}
-			<CustomLabelEditor />
-		{/if}
-
 		<div class="entity-list">
 			{#each visibleEntities as entity (entity.label + '|' + entity.text)}
 				{@const cfg = lbl(entity.label)}
