@@ -48,6 +48,5 @@ study_plan.md
 
 
 
-# Local tool folders
-.claude/
-CLAUDE.md
+# Rust build output
+rust/target/
