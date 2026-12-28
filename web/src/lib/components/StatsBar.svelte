@@ -1,9 +1,10 @@
 <script lang="ts">
-	import type { ParseStats, ChainResult } from '$lib/types';
+	import type { ParseStats, ChainResult, SourceFile } from '$lib/types';
 
-	let { stats, chain }: { stats: ParseStats; chain: ChainResult } = $props();
+	let { stats, chain, source }: { stats: ParseStats; chain: ChainResult; source?: SourceFile } = $props();
 
 	function fmtDate(iso: string): string {
+		if (isNaN(new Date(iso).getTime())) return 'no date';
 		return new Date(iso).toLocaleDateString('en-US', {
 			month: 'short',
 			day: 'numeric',
@@ -43,13 +44,19 @@
 	</div>
 	<div class="stat">
 		{#if chain.valid}
-			<span class="value chain-ok">VERIFIED</span>
-			<span class="label">data integrity ({chain.checked})</span>
+			<span class="value chain-ok">INTACT</span>
+			<span class="label">since import ({chain.checked})</span>
 		{:else}
-			<span class="value chain-fail">TAMPERED @ #{chain.broken_at}</span>
-			<span class="label">data integrity</span>
+			<span class="value chain-fail">CHANGED @ #{chain.broken_at}</span>
+			<span class="label">since import</span>
 		{/if}
 	</div>
+	{#if source}
+		<div class="stat" title={source.sha256}>
+			<span class="value">{source.sha256.slice(0, 12)}…</span>
+			<span class="label">source file sha-256</span>
+		</div>
+	{/if}
 </div>
 
 <style>

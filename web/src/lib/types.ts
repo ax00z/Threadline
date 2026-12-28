@@ -16,6 +16,25 @@ export interface ChainResult {
 	broken_at: number | null;
 }
 
+export type DateOrder = 'auto' | 'dmy' | 'mdy';
+
+export interface SourceFile {
+	filename: string;
+	sha256: string;
+	size_bytes: number;
+	received_at: string;
+}
+
+export interface ParseReport {
+	source_format: string;
+	messages: number;
+	date_order: '' | 'dmy' | 'mdy';
+	date_order_basis: '' | 'set' | 'detected' | 'arabic' | 'assumed' | 'conflict';
+	undated: number;
+	excluded: { line_number: number; reason: string; text: string }[];
+	warnings: string[];
+}
+
 export interface SenderBreakdown {
 	[sender: string]: number;
 }
@@ -175,6 +194,9 @@ export interface UploadResponse {
 	graph: GraphData;
 	ner: NerResult;
 	chain: ChainResult;
+	/** Absent in sessions saved before these were added */
+	source?: SourceFile;
+	parse_report?: ParseReport;
 	anomalies: Anomaly[];
 	pairwise: PairwiseStats[];
 	sentiment: SentimentResult;

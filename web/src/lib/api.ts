@@ -1,8 +1,9 @@
-import type { UploadResponse } from './types';
+import type { DateOrder, UploadResponse } from './types';
 
-export async function uploadFile(file: File): Promise<UploadResponse> {
+export async function uploadFile(file: File, dateOrder: DateOrder = 'auto'): Promise<UploadResponse> {
 	const form = new FormData();
 	form.append('file', file);
+	form.append('date_order', dateOrder);
 
 	const res = await fetch('/api/upload', {
 		method: 'POST',

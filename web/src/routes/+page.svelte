@@ -2,7 +2,7 @@
 	import { uploadFile } from '$lib/api';
 	import type { WatchlistHit } from '$lib/types';
 	import { buildSenderColorMap } from '$lib/colors';
-	import type { UploadResponse } from '$lib/types';
+	import type { DateOrder, UploadResponse } from '$lib/types';
 	import { filterState, clearAll } from '$lib/selection.svelte';
 	import { theme } from '$lib/theme.svelte';
 	import { onMount } from 'svelte';
@@ -35,6 +35,20 @@
 	let error = $state('');
 	let fileName = $state('');
 	let watchlistHits = $state<WatchlistHit[]>([]);
+	// Kept so the same file can be re-read with another date order. A restored
+	// session has no file, so the switch is hidden there.
+	let currentFile = $state.raw<File | null>(null);
+
+	let otherOrder = $derived<DateOrder>(data?.parse_report?.date_order === 'dmy' ? 'mdy' : 'dmy');
+	let canSwitchDates = $derived(
+		currentFile !== null && ['assumed', 'conflict', 'set'].includes(data?.parse_report?.date_order_basis ?? '')
+	);
+	let notes = $derived.by(() => {
+		const r = data?.parse_report;
+		if (!r) return [];
+		if (r.date_order_basis !== 'set') return r.warnings;
+		return [`Dates read as ${r.date_order === 'dmy' ? 'day/month' : 'month/day'}, set by you.`, ...r.warnings];
+	});
 
 	let senderColors = $derived(
 		data ? buildSenderColorMap(Object.keys(data.stats.senders)) : new Map()
@@ -57,14 +71,15 @@
 		return parts.join('  //  ');
 	});
 
-	async function handleFile(file: File) {
+	async function handleFile(file: File, dateOrder: DateOrder = 'auto') {
+		currentFile = file;
 		fileName = file.name;
 		view = 'uploading';
 		error = '';
 		watchlistHits = [];
 		clearAll();
 		try {
-			data = await uploadFile(file);
+			data = await uploadFile(file, dateOrder);
 			watchlistHits = data.watchlist_hits || [];
 			view = 'parsed';
 			saveSession(data, fileName);
@@ -76,6 +91,7 @@
 
 	function reset() {
 		view = 'idle';
+		currentFile = null;
 		data = null;
 		error = '';
 		fileName = '';
@@ -142,7 +158,7 @@
 		{:else if view === 'parsed' && data}
 			<div class="dashboard">
 				<section class="section-stats">
-					<StatsBar stats={data.stats} chain={data.chain} />
+					<StatsBar stats={data.stats} chain={data.chain} source={data.source} />
 					<ExportToolbar
 						messages={data.messages}
 						stats={data.stats}
@@ -151,8 +167,33 @@
 						chain={data.chain}
 						anomalies={data.anomalies}
 						pairwise={data.pairwise}
+						source={data.source}
+						parseReport={data.parse_report}
 					/>
 				</section>
+
+				{#if notes.length}
+					<div class="import-notes" role="status">
+						{#each notes as note}
+							<p>{note}</p>
+						{/each}
+						{#if canSwitchDates}
+							<button onclick={() => currentFile && handleFile(currentFile, otherOrder)}>
+								Read as {otherOrder === 'dmy' ? 'day/month' : 'month/day'}
+							</button>
+						{/if}
+						{#if data.parse_report?.excluded.length}
+							<details>
+								<summary>Excluded items ({data.parse_report.excluded.length})</summary>
+								<ul>
+									{#each data.parse_report.excluded as e}
+										<li><span>#{e.line_number} {e.reason}</span> <bdi>{e.text}</bdi></li>
+									{/each}
+								</ul>
+							</details>
+						{/if}
+					</div>
+				{/if}
 
 				{#if hasFilter}
 					<div class="selection-bar">
@@ -339,6 +380,46 @@
 		max-width: 1800px;
 		margin: 0 auto;
 		padding-bottom: 2rem;
+	}
+
+	.import-notes {
+		padding: 0.5rem 0.75rem;
+		background: var(--bg-card);
+		border-left: 2px solid var(--text-muted);
+		color: var(--text-primary);
+		font-size: 0.78rem;
+	}
+
+	.import-notes p {
+		margin: 0 0 0.25rem;
+	}
+
+	.import-notes button {
+		margin: 0.15rem 0 0.35rem;
+		padding: 0.2rem 0.6rem;
+		background: none;
+		border: 1px solid var(--text-muted);
+		color: var(--text-primary);
+		font: inherit;
+		cursor: pointer;
+	}
+
+	.import-notes summary {
+		cursor: pointer;
+	}
+
+	.import-notes ul {
+		margin: 0.35rem 0 0;
+		padding: 0;
+		list-style: none;
+		max-height: 12rem;
+		overflow: auto;
+		font-family: var(--font-mono);
+		font-size: 0.7rem;
+	}
+
+	.import-notes li span {
+		color: var(--text-muted);
 	}
 
 	.selection-bar {

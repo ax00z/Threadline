@@ -54,3 +54,19 @@ def verify_chain(messages: list[dict]) -> dict:
         prev = stored
 
     return {"valid": True, "checked": len(messages), "broken_at": None}
+
+
+def hash_file(path: str) -> dict:
+    """SHA-256 and size of the original file, byte for byte, before any parsing.
+
+    This is the value to compare with the hash written down when the file was
+    collected. The message chain cannot do that job: it is built here, so it
+    only shows changes made after import.
+    """
+    h = hashlib.sha256()
+    size = 0
+    with open(path, "rb") as fh:
+        while block := fh.read(1 << 20):
+            h.update(block)
+            size += len(block)
+    return {"sha256": h.hexdigest(), "size_bytes": size}

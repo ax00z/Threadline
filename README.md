@@ -3,7 +3,7 @@
 Network analysis and timeline reconstruction for seized communication datasets.
 
 Built for investigators dealing with WhatsApp, Telegram, and SMS exports from forensic extractions. Replaces the spreadsheet workflow.
-Drop a file, get a searchable message log, network graph, entity extraction, anomaly detection, and chain-of-custody verification immediately.
+Drop a file, get a searchable message log, network graph, entity extraction, anomaly detection, and a SHA-256 of the original file.
 
 ---
 
@@ -15,8 +15,12 @@ Drop a file, get a searchable message log, network graph, entity extraction, ano
 - Air-gapped NER: phones, emails, URLs, money, crypto wallets, coordinates, dates, persons, orgs, locations (regex + optional spaCy)
 - Anomaly detection: burst activity, off-hours messaging, late-appearing contacts, keyword co-occurrence flagging
 - Relationship timeline with per-pair sparklines, duration tracking, and sortable views
-- Evidence export: filtered JSONL (chain hashes intact) and full JSON investigation reports
-- SHA-256 hash chain of custody — tamper detection on every message, verified on upload
+- Reads Arabic exports: Arabic and Persian digits, ص / م times, right-to-left marks
+- Works out day/month or month/day from the whole file, and warns when the file can't settle it
+- Lists everything it did not import as a message (system notices, media without text), with line numbers
+- Records the SHA-256 and size of the original file before parsing
+- Hash chain over the imported messages, so later changes to an export can be detected
+- Export: JSONL messages and a JSON summary report
 - Standalone Rust verifier binary for independent chain verification
 - DuckDB SQL console for ad-hoc queries against the loaded dataset
 - Streams files at O(1) memory — a 50k-line export uses ~400KB regardless of file size
@@ -87,6 +91,9 @@ python -m threadline parse export.json --stats
 
 # CSV
 python -m threadline parse sms_dump.csv --stats
+
+# hash the source, chain the messages, and record what was excluded
+python -m threadline parse chat.txt --date-order dmy --chain --report intake.json -o messages.jsonl
 ```
 
 ---
@@ -101,6 +108,21 @@ cd rust && cargo build --release
 ```
 
 Reads JSONL from stdin or file arg. Recomputes every SHA-256 hash from scratch. Exits 0 if chain is intact, 2 if broken.
+
+---
+
+## What the hashes prove, and what they don't
+
+- The **source SHA-256** identifies the exact file that was loaded. Compare it with the hash recorded when the file was collected.
+- The **message chain** shows whether messages changed *after* import. It is built by this tool and is not signed, so someone who can edit an export can also rebuild the chain. Keep the source hash and the last chain hash somewhere separate.
+- A full export verifies with the Rust tool. A filtered export skips messages, so its chain will not verify.
+- Neither replaces a custody record of who handled the file, when, and why. A chat export is also weaker evidence than a full device extraction, because it can be edited before it reaches this tool.
+
+---
+
+## Case study
+
+[`case-study/`](case-study/) has a fictional Arabic WhatsApp chat, a written procedure for examining it, and templates for the case log and report.
 
 ---
 
@@ -126,7 +148,7 @@ python scripts/gen_test_data.py -n 5000 -p 4 --format telegram -o data/test.json
 - [x] Phase 2 — FastAPI backend, SvelteKit dashboard, NetworkX graph, DuckDB store
 - [x] Phase 3 — air-gapped NER (10 entity types, regex + optional spaCy)    
 - [x] Phase 4 — tactical UI with cross-component selection, graph view, timeline brush
-- [x] Phase 5 — SHA-256 hash chain of custody (Python + Rust verifier)
+- [x] Phase 5 — SHA-256 message hash chain (Python + Rust verifier)
 - [x] Phase 6 — anomaly detection, evidence export, relationship timeline
 - [x] Phase 7 — profiling and optimizing processing pipeline
 - [x] Phase 8 — end-to-end debugging, analytical modules (sentiment, intel, heatmap, response time)

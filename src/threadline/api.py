@@ -4,21 +4,21 @@ import tempfile
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import networkx as nx
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from threadline.anomaly import detect_anomalies
-from threadline.crypto import build_chain
+from threadline.crypto import build_chain, hash_file, verify_chain
 from threadline.ner import extract_from_messages
 from threadline.pairwise import compute_pairwise
-from threadline.parser import parse_file, detect_format
+from threadline.parser import DATE_ORDERS, ParseReport, parse_file, detect_format
 from threadline.sentiment import analyze_sentiment
 from threadline.store import MessageStore
 from threadline.heatmap import build_heatmap
@@ -224,13 +224,17 @@ def health():
 # Upload
 # ---------------------------------------------------------------------------
 @app.post("/api/upload")
-async def upload(file: UploadFile = File(...)):
+async def upload(file: UploadFile = File(...), date_order: str = Form("auto")):
     name = file.filename or ""
     ext = Path(name).suffix.lower()
     if ext not in _ACCEPTED:
         raise HTTPException(400, f"Unsupported file type '{ext}'. Send .txt, .json, or .csv")
 
+    if date_order not in DATE_ORDERS:
+        raise HTTPException(400, f"date_order must be one of {', '.join(DATE_ORDERS)}")
+
     fmt = detect_format(name)
+    received_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
     with tempfile.NamedTemporaryFile(mode="wb", suffix=ext, delete=False) as tmp:
         content = await file.read()
         tmp.write(content)
@@ -238,7 +242,9 @@ async def upload(file: UploadFile = File(...)):
 
     try:
         t0 = time.perf_counter()
-        messages = [msg.to_dict() for msg in parse_file(tmp_path)]
+        source = {"filename": name, **hash_file(tmp_path), "received_at": received_at}
+        report = ParseReport()
+        messages = [msg.to_dict() for msg in parse_file(tmp_path, date_order, report)]
         t1 = time.perf_counter()
         print(f"[perf] parse: {t1-t0:.2f}s ({len(messages)} msgs)")
 
@@ -290,7 +296,8 @@ async def upload(file: UploadFile = File(...)):
             "source_format": fmt,
         }
 
-        chain = {"valid": True, "checked": len(messages), "broken_at": None}
+        # Recomputed after every analysis step has had its hands on the messages
+        chain = verify_chain(messages)
 
         slim_messages = [
             {
@@ -299,6 +306,8 @@ async def upload(file: UploadFile = File(...)):
                 "body": m["body"],
                 "line_number": m.get("line_number", 0),
                 "chain_index": m.get("chain_index"),
+                "chain_hash": m.get("chain_hash"),
+                "previous_hash": m.get("previous_hash"),
                 "source_format": m.get("source_format", ""),
             }
             for m in messages
@@ -316,6 +325,8 @@ async def upload(file: UploadFile = File(...)):
             "graph": graph,
             "ner": ner,
             "chain": chain,
+            "source": source,
+            "parse_report": report.to_dict(),
             "anomalies": anomalies,
             "pairwise": results["pairwise"],
             "sentiment": results["sentiment"],

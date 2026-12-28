@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { Message, ParseStats, GraphData, NerResult, ChainResult, Anomaly, PairwiseStats } from '$lib/types';
+	import type { Message, ParseStats, GraphData, NerResult, ChainResult, Anomaly, PairwiseStats, SourceFile, ParseReport } from '$lib/types';
 	import { filterState } from '$lib/selection.svelte';
 	import { filterMessages } from '$lib/filters';
 
@@ -10,7 +10,9 @@
 		ner,
 		chain,
 		anomalies,
-		pairwise
+		pairwise,
+		source,
+		parseReport
 	}: {
 		messages: Message[];
 		stats: ParseStats;
@@ -19,6 +21,8 @@
 		chain: ChainResult;
 		anomalies: Anomaly[];
 		pairwise: PairwiseStats[];
+		source?: SourceFile;
+		parseReport?: ParseReport;
 	} = $props();
 
 	function download(content: string, filename: string, mime: string) {
@@ -59,6 +63,8 @@
 
 		const report = {
 			generated_at: new Date().toISOString(),
+			source,
+			parse_report: parseReport,
 			stats,
 			chain_verification: chain,
 			graph_summary: {
