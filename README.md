@@ -1,9 +1,12 @@
 # Threadline
 
-Network analysis and timeline reconstruction for seized communication datasets.
+Turns a long WhatsApp, Telegram or CSV chat export into something you can investigate: a searchable message log, a timeline, and a map of who talks to whom. It reads Arabic and English.
 
-Built for investigators dealing with WhatsApp, Telegram, and SMS exports from forensic extractions. Replaces the spreadsheet workflow.
-Drop a file, get a searchable message log, network graph, entity extraction, anomaly detection, and a SHA-256 of the original file.
+![Threadline showing five people in a made-up scam chat and how they are connected](threadline.png)
+
+**Start with the [practice case](case-study/):** a fictional Arabic group chat about a fake parcel-fee page, with a written procedure for examining it.
+
+This is a personal project. It has not been used on real evidence.
 
 ---
 
@@ -17,7 +20,7 @@ Drop a file, get a searchable message log, network graph, entity extraction, ano
 - Relationship timeline with per-pair sparklines, duration tracking, and sortable views
 - Reads Arabic exports: Arabic and Persian digits, ص / م times, right-to-left marks
 - Works out day/month or month/day from the whole file, and warns when the file can't settle it
-- Lists everything it did not import as a message (system notices, media without text), with line numbers
+- Lists system notices and media without text that it left out, with line numbers
 - Records the SHA-256 and size of the original file before parsing
 - Hash chain over the imported messages, so later changes to an export can be detected
 - Export: JSONL messages and a JSON summary report
@@ -117,6 +120,7 @@ Reads JSONL from stdin or file arg. Recomputes every SHA-256 hash from scratch. 
 - The **message chain** shows whether messages changed *after* import. It is built by this tool and is not signed, so someone who can edit an export can also rebuild the chain. Keep the source hash and the last chain hash somewhere separate.
 - A full export verifies with the Rust tool. A filtered export skips messages, so its chain will not verify.
 - Neither replaces a custody record of who handled the file, when, and why. A chat export is also weaker evidence than a full device extraction, because it can be edited before it reaches this tool.
+- Some things are dropped without a warning: extra cells in a CSV row, and the fact that a Telegram message with a caption also had a photo. A full Telegram account export is not supported, only single chats. Always compare the import with the original.
 
 ---
 
