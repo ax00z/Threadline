@@ -4,7 +4,7 @@ Turns a long WhatsApp, Telegram or CSV chat export into something you can invest
 
 ![Threadline showing five people in a made-up scam chat and how they are connected](threadline.png)
 
-**Start with the [practice case](case-study/):** a fictional Arabic group chat about a fake parcel-fee page, with a written procedure for examining it.
+**Start with the [practice case](case-study/):** a fictional Arabic group chat about a fake parcel-fee page, with a written procedure for examining it and a finished [report](case-study/REPORT.md).
 
 This is a personal project. It has not been used on real evidence.
 

@@ -1,6 +1,6 @@
 # Report: parcel-fee scam chat (fictional)
 
-**Prepared by:** Amir Ranjbar, with an AI assistant that ran the steps and drafted the report  
+**Prepared by:** Amir Ranjbar, with AI help (see the [case log](CASE_LOG.md))  
 **Date:** 30 December 2026  
 **Evidence:** `group_chat.txt`, SHA-256: `f1ff7bfc323f136add18cc33c790bd0d5822a727c8ff624a8fdf1f2430c9e705`
 
