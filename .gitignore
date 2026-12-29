@@ -50,3 +50,6 @@ study_plan.md
 
 # Rust build output
 rust/target/
+
+# Working copies made while examining the practice case
+case-study/work/
